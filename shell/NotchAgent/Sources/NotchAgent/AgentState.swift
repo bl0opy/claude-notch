@@ -87,7 +87,26 @@ final class AgentState: ObservableObject {
     private(set) var hidden = false
     /// You're in the Claude app, where all of this is already on screen. The
     /// notch stays out of the way until you hover it or switch away.
-    @Published var claudeInFront = false
+    @Published var claudeInFront = false {
+        didSet { if oldValue != claudeInFront { Log.line(claudeInFront ? "folding: Claude is in front" : "unfolding: Claude isn't in front") } }
+    }
+    private var frontChange: Task<Void, Never>?
+    /// Switching desktops makes each app frontmost on the way past. Folding
+    /// waits until Claude has stayed in front; unfolding waits less, since a
+    /// question may be waiting.
+    var foldAfter: Duration = .milliseconds(700)
+    var unfoldAfter: Duration = .milliseconds(250)
+
+    func claudeFront(_ front: Bool) {
+        frontChange?.cancel()
+        guard front != claudeInFront else { return }
+        let wait = front ? foldAfter : unfoldAfter
+        frontChange = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: wait)
+            guard !Task.isCancelled else { return }
+            self?.claudeInFront = front
+        }
+    }
     @Published var hovering: Bool = false {
         didSet {
             // Moving over the lingering panel and away is how you dismiss it.

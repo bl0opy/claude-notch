@@ -29,7 +29,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         tracker.install(on: window)
         // Displays plugged in, unplugged or rearranged all move the coordinates
         // the window was placed by.
+        // Settled, not on every notice: a desktop switch can send several, with
+        // the screen half-described in between.
         NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)
+            .debounce(for: .milliseconds(400), scheduler: RunLoop.main)
             .sink { [weak self] _ in self?.placeOnNotch() }
             .store(in: &watchers)
 
@@ -122,6 +125,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let frame = geometry.windowFrame(expandedWidth: 720, expandedHeight: 600)
         let notch = CGSize(width: geometry.notchWidth, height: geometry.notchHeight)
         if let placed, placed.frame == frame, placed.notch == notch { return }
+        Log.line("placed on \(geometry.screen.localizedName) at \(frame), notch \(notch)\(geometry.hasNotch ? "" : " (none found)")")
         placed = (frame, notch)
         window.contentView = NSHostingView(
             rootView: NotchView(state: state, geometry: geometry) { mouse.island = $0 }
@@ -134,7 +138,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         applyVisibility()
         appObservers = ClaudeApp.observe { [weak self] in self?.applyVisibility() }
         state.claudeInFront = ClaudeApp.frontmost
-        appObservers.append(ClaudeApp.observeFrontmost { [weak self] front in self?.state.claudeInFront = front })
+        appObservers.append(ClaudeApp.observeFrontmost { [weak self] front in self?.state.claudeFront(front) })
+        // A desktop switch can leave the panel behind on some setups. Coming
+        // back to the front is cheap and does nothing if it's already there.
+        appObservers.append(NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let window = self.window, !self.state.hidden else { return }
+                if !window.isVisible { Log.line("not visible after a desktop switch; showing it again") }
+                window.orderFrontRegardless()
+            }
+        })
         NotificationCenter.default.publisher(for: Settings.changed)
             .sink { [weak self] _ in
                 self?.applyVisibility()
@@ -147,6 +162,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let show = ClaudeApp.shouldShowNow
         guard show == state.hidden || window?.isVisible != show else { return }
         state.setHidden(!show)
+        Log.line(show ? "showing: the Claude app is open" : "hiding: the Claude app isn't running")
         if show {
             window?.orderFrontRegardless()
         } else {

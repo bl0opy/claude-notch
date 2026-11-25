@@ -65,6 +65,41 @@ final class CompanionTests: XCTestCase {
         XCTAssertEqual(state.islandMode, .question)
     }
 
+    func testPassingThroughClaudeOnTheWayToAnotherDesktopDoesntFold() async throws {
+        let (state, _, _) = makeState(["voice": false])
+        state.foldAfter = .milliseconds(200)
+        state.unfoldAfter = .milliseconds(50)
+        state.claudeFront(true)
+        try await Task.sleep(for: .milliseconds(60))
+        XCTAssertFalse(state.claudeInFront, "not folded the moment Claude comes to the front")
+        state.claudeFront(false)
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertFalse(state.claudeInFront, "a moment in front isn't staying there")
+
+        state.claudeFront(true)
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertTrue(state.claudeInFront, "staying in front folds it")
+
+        state.claudeFront(false)
+        try await Task.sleep(for: .milliseconds(20))
+        XCTAssertTrue(state.claudeInFront, "not unfolded the moment something else is in front")
+        state.claudeFront(true)
+        try await Task.sleep(for: .milliseconds(120))
+        XCTAssertTrue(state.claudeInFront, "a blip away doesn't unfold it")
+    }
+
+    func testAMomentWithNoNotchReportedKeepsTheNotchItHad() {
+        let screen = CGRect(x: 0, y: 0, width: 1512, height: 982)
+        let notch = NotchGeometry.Notch(width: 185, height: 32, frame: screen)
+        XCTAssertEqual(NotchGeometry.settle(measured: notch, frame: screen, remembered: nil), notch)
+        XCTAssertEqual(NotchGeometry.settle(measured: nil, frame: screen, remembered: notch), notch,
+                       "same size: a full-screen desktop, not a missing notch")
+        let scaled = CGRect(x: 0, y: 0, width: 1728, height: 1117)
+        XCTAssertNil(NotchGeometry.settle(measured: nil, frame: scaled, remembered: notch),
+                     "a new resolution is a real change")
+        XCTAssertNil(NotchGeometry.settle(measured: nil, frame: screen, remembered: nil))
+    }
+
     func testSoundsAreOffUntilTurnedOnFromTheNotch() {
         let (state, _, _) = makeState(["voice": false, "sounds": false])
         var played: [AgentState.Chime] = []
