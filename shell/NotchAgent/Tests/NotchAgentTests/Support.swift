@@ -33,9 +33,10 @@ func approvalRow(_ id: String, session: String = "s1", project: String = "orbit"
      "why": why, "always": always, "created": Date().timeIntervalSince1970 * 1000]
 }
 
-func desktopRow(_ id: String, state: String = "idle", title: String = "", summary: String = "") -> [String: Any] {
+func desktopRow(_ id: String, state: String = "idle", title: String = "", summary: String = "", focused: Bool = false) -> [String: Any] {
     ["id": id, "project": id, "state": state, "host": "desktop", "pid": 0, "branch": "main",
-     "reachable": true, "title": title, "summary": summary, "link": "claude://code/continue?session=local_\(id)"]
+     "reachable": true, "title": title, "summary": summary, "link": "claude://code/continue?session=local_\(id)",
+     "focusedInApp": focused]
 }
 
 @MainActor

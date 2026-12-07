@@ -71,7 +71,7 @@ def project_name(cwd: str) -> str:
     return _toplevel[cwd]
 
 
-def _row(session: LiveSession, transcripts: Transcripts, owned: set[str], hosted: set[str]) -> dict:
+def _row(session: LiveSession, transcripts: Transcripts, owned: set[str], hosted: set[str], focused: str) -> dict:
     rollup = transcripts.rollup(session.cwd, session.session_id).as_dict()
     if not config.send_details:
         rollup["activityDetail"] = ""
@@ -98,6 +98,8 @@ def _row(session: LiveSession, transcripts: Transcripts, owned: set[str], hosted
         "reachable": session.reachable,
         "owned": session.session_id in owned,
         "link": desktop.link(session.host_session_id) if host == "desktop" else "",
+        # Its tab is the one open in the app, so a question from it is already on screen.
+        "focusedInApp": host == "desktop" and bool(focused) and session.host_session_id == focused,
         **(app.as_dict() if app else {}),
         **rollup,
     }
@@ -143,7 +145,8 @@ def build(
     sessions = [s for s in sessions if s.pid not in (hide_pids or set())]
     hosted = hosted or set()
     owned = (owned or set()) | hosted
-    rows = [_row(s, transcripts, owned, hosted) for s in sessions]
+    focused = desktop.focused_session() if any(s.entrypoint == desktop.ENTRYPOINT for s in sessions) else ""
+    rows = [_row(s, transcripts, owned, hosted, focused) for s in sessions]
     version = next((s.version for s in sessions if s.version), "")
     return {
         "type": "agents",

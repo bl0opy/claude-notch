@@ -88,6 +88,26 @@ final class CompanionTests: XCTestCase {
         XCTAssertTrue(state.claudeInFront, "a blip away doesn't unfold it")
     }
 
+    func testInTheAppOnlyTheOpenTabsQuestionStaysInThePill() {
+        let (state, _, _) = makeState(["voice": false])
+        state.claudeInFront = true
+        state.apply(["type": "agents", "list": [desktopRow("s1", focused: true), desktopRow("s2")]])
+        state.apply(["type": "approvals", "list": [approvalRow("a1", session: "s1")]])
+        XCTAssertEqual(state.islandMode, .compact, "the open tab is already showing it")
+        state.apply(["type": "approvals", "list": [approvalRow("a1", session: "s1"), approvalRow("a2", session: "s2")]])
+        XCTAssertEqual(state.islandMode, .question, "another tab's question drops down")
+        state.apply(["type": "agents", "list": [desktopRow("s1"), desktopRow("s2", focused: true)]])
+        state.apply(["type": "approvals", "list": [approvalRow("a2", session: "s2")]])
+        XCTAssertEqual(state.islandMode, .compact, "switching to that tab folds it back into the pill")
+    }
+
+    func testInTheAppATerminalSessionsQuestionDropsDown() {
+        let (state, _, _) = makeState(["voice": false])
+        state.claudeInFront = true
+        state.apply(["type": "approvals", "list": [approvalRow("a1", session: "term")]])
+        XCTAssertEqual(state.islandMode, .question)
+    }
+
     func testAMomentWithNoNotchReportedKeepsTheNotchItHad() {
         let screen = CGRect(x: 0, y: 0, width: 1512, height: 982)
         let notch = NotchGeometry.Notch(width: 185, height: 32, frame: screen)
@@ -367,6 +387,7 @@ final class CompanionTests: XCTestCase {
     func testInTheClaudeAppAQuestionIsACountThatDropsDownWhenYouLeave() {
         let (state, _, _) = makeState(["voice": false])
         state.claudeInFront = true
+        state.apply(["type": "agents", "list": [desktopRow("s1", focused: true)]])
         state.apply(["type": "approvals", "list": [approvalRow("a1")]])
         XCTAssertEqual(state.islandMode, .compact)
         state.claudeInFront = false
@@ -496,6 +517,7 @@ final class CompanionTests: XCTestCase {
     func testInTheClaudeAppAFormIsACountAndAPassiveCardIsNothing() {
         let (state, _, _) = makeState(["voice": false])
         state.claudeInFront = true
+        state.apply(["type": "agents", "list": [desktopRow("s1", focused: true)]])
         state.apply(["type": "cards", "list": [["id": "c", "kind": "show", "title": "Uploading"]]])
         XCTAssertEqual(state.islandMode, .dormant)
         state.apply(["type": "cards", "list": [askCard()]])

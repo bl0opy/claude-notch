@@ -72,6 +72,39 @@ def app_session(host_session_id: str) -> AppSession | None:
     )
 
 
+_focus: dict[Path, tuple[float, int]] = {}
+
+
+def focused_session() -> str:
+    """The Code tab open in the app: the one it last stamped `lastFocusedAt` on.
+
+    Only files that changed since the last look are read again. A regular chat
+    leaves no file, so while one is open this still names the last Code tab.
+    """
+    if not APP_SESSIONS.is_dir():
+        return ""
+    best, best_at = "", 0
+    seen = set()
+    for path in APP_SESSIONS.glob("*/*/local_*.json"):
+        seen.add(path)
+        try:
+            mtime = path.stat().st_mtime
+        except OSError:
+            continue
+        cached = _focus.get(path)
+        if not cached or cached[0] != mtime:
+            try:
+                at = int(json.loads(path.read_text()).get("lastFocusedAt") or 0)
+            except (OSError, json.JSONDecodeError, TypeError, ValueError, AttributeError):
+                at = 0
+            cached = _focus[path] = (mtime, at)
+        if cached[1] > best_at:
+            best, best_at = path.stem, cached[1]
+    for gone in set(_focus) - seen:
+        del _focus[gone]
+    return best
+
+
 def link(host_session_id: str) -> str:
     """Opens the app on that session."""
     return f"claude://code/continue?session={host_session_id}" if host_session_id else ""

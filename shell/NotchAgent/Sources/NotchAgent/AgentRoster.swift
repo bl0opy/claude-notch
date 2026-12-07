@@ -47,6 +47,8 @@ struct RemoteAgent: Identifiable, Equatable {
     let needs: String
     /// Opens it in the app.
     let link: String
+    /// Its tab is the one open in the Claude app.
+    let focusedInApp: Bool
 
     init?(_ raw: [String: Any]) {
         guard let id = raw["id"] as? String, !id.isEmpty else { return nil }
@@ -67,6 +69,7 @@ struct RemoteAgent: Identifiable, Equatable {
         summary = raw["summary"] as? String ?? ""
         needs = raw["needs"] as? String ?? ""
         link = raw["link"] as? String ?? ""
+        focusedInApp = raw["focusedInApp"] as? Bool ?? false
     }
 
     /// Runs in the agents daemon's pty; its terminal is the notch's own window.

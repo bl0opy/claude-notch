@@ -256,9 +256,12 @@ final class AgentState: ObservableObject {
     /// question, or the panel. A question you haven't hidden outranks a notice.
     var islandMode: IslandMode {
         if expanded { return .expanded }
-        // The open tab may be a different session, so a waiting question still
-        // shows as a count on the pill. It drops down once you switch away.
-        if claudeInFront { return approvals.isEmpty && !cards.contains(where: \.isAsk) ? .dormant : .compact }
+        // In the app, a question from the tab you're looking at is already on
+        // screen: it's a count on the pill. One from anywhere else still drops down.
+        if claudeInFront {
+            if hasOffscreenDropDown { return .question }
+            return approvals.isEmpty && !cards.contains(where: \.isAsk) ? .dormant : .compact
+        }
         if !unseenApprovals.isEmpty || !unseenCards.isEmpty { return .question }
         if notice != nil { return .notice }
         return dormant ? .dormant : .compact
@@ -348,6 +351,16 @@ final class AgentState: ObservableObject {
     var waitingOnYou: Int { approvals.count + cards.filter(\.isAsk).count }
 
     var unseenApprovals: [ApprovalRequest] { approvals.filter { !snoozed.contains($0.id) } }
+
+    /// Open in front of you in the Claude app, so the app is already showing it.
+    func openInApp(_ sessionId: String) -> Bool {
+        claudeInFront && agents.contains { $0.id == sessionId && $0.focusedInApp }
+    }
+
+    /// Something waiting that the tab open in the app isn't showing.
+    var hasOffscreenDropDown: Bool {
+        unseenApprovals.contains { !openInApp($0.sessionId) } || unseenCards.contains { $0.isAsk && !openInApp($0.sessionId) }
+    }
 
     /// The one ⌃⌥Y / ⌃⌥N / ⌃⌥J act on.
     var topApproval: ApprovalRequest? { approvals.first }
