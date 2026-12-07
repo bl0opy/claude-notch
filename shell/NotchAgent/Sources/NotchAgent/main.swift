@@ -139,16 +139,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         appObservers = ClaudeApp.observe { [weak self] in self?.applyVisibility() }
         state.claudeInFront = ClaudeApp.frontmost
         appObservers.append(ClaudeApp.observeFrontmost { [weak self] front in self?.state.claudeFront(front) })
-        // A desktop switch can leave the panel behind on some setups. Coming
-        // back to the front is cheap and does nothing if it's already there.
         appObservers.append(NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self, let window = self.window, !self.state.hidden else { return }
-                if !window.isVisible { Log.line("not visible after a desktop switch; showing it again") }
-                window.orderFrontRegardless()
-            }
+            MainActor.assumeIsolated { self?.rejoinDesktop() }
         })
         NotificationCenter.default.publisher(for: Settings.changed)
             .sink { [weak self] _ in
@@ -156,6 +150,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.state.soundsOn = Settings.sounds(voice: Settings.voice)
             }
             .store(in: &watchers)
+    }
+
+    private var rejoining: [DispatchWorkItem] = []
+
+    /// A desktop switch can leave the panel behind: still "visible", but not on
+    /// the desktop you landed on, most often when the island was mid-animation
+    /// (a question dropping down) as the switch began. Checked again once the
+    /// switch's own animation is over, since that's when it goes missing.
+    private func rejoinDesktop() {
+        rejoining.forEach { $0.cancel() }
+        rejoining = [0, 0.35, 1.0].map { delay in
+            let check = DispatchWorkItem { [weak self] in
+                guard let self, let window = self.window, !self.state.hidden else { return }
+                if window.isOnActiveSpace {
+                    window.orderFrontRegardless()
+                    return
+                }
+                Log.line("not on this desktop after a switch (\(delay)s); putting it back")
+                window.collectionBehavior = NotchWindow.behavior
+                window.orderOut(nil)
+                window.orderFrontRegardless()
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: check)
+            return check
+        }
     }
 
     private func applyVisibility() {

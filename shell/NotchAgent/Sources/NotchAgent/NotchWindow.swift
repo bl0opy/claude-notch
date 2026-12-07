@@ -4,6 +4,8 @@ import SwiftUI
 /// A borderless panel that floats above everything, including the menu bar,
 /// and never steals focus from the app you're actually working in.
 final class NotchWindow: NSPanel {
+    static let behavior: NSWindow.CollectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+
     init(contentRect: NSRect, rootView: some View) {
         super.init(
             contentRect: contentRect,
@@ -13,7 +15,7 @@ final class NotchWindow: NSPanel {
         )
         isFloatingPanel = true
         level = .statusBar + 1
-        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        collectionBehavior = Self.behavior
         isOpaque = false
         backgroundColor = .clear
         hasShadow = false
