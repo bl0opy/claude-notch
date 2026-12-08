@@ -29,6 +29,24 @@ TOKEN_FILE = os.getenv("NOTCH_TOKEN_FILE") or os.path.expanduser(
     "~/Library/Application Support/notch-agent/bridge-token"
 )
 
+# Jarvis (the voice agent) answers his own permission questions by voice. His Agent SDK
+# sessions load the user settings that hold the notch's hook, so the notch skips them.
+# Keep in step: hooks/notch_hook.py and agentsd/registry.py.
+JARVIS_ROOTS = [
+    os.path.expanduser(p)
+    for p in os.getenv(
+        "NOTCH_IGNORE_ROOTS", "~/Documents/GitHub/Personal/jarvis-agent:~/Documents/GitHub/Personal/jarvis-builds"
+    ).split(":")
+    if p
+]
+
+
+def is_jarvis(entrypoint: str, cwd: str) -> bool:
+    if not entrypoint.startswith("sdk-") or not cwd:
+        return False
+    cwd = os.path.realpath(cwd)
+    return any(cwd == r or cwd.startswith(r.rstrip("/") + "/") for r in map(os.path.realpath, JARVIS_ROOTS))
+
 
 def token() -> str:
     try:
@@ -152,6 +170,8 @@ def main():
     try:
         event = json.load(sys.stdin)
     except (json.JSONDecodeError, ValueError):
+        return
+    if is_jarvis(os.getenv("CLAUDE_CODE_ENTRYPOINT", ""), event.get("cwd") or os.getcwd()):
         return
     name = event.get("hook_event_name")
     if name == "PermissionRequest":
